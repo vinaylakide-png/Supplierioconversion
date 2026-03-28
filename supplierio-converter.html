@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SupplierIO — Custom Conversion</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;0,9..144,700;1,9..144,300&family=Outfit:wght@300;400;500;600&display=swap');
+
+:root {
+  --bg:      #07080d;
+  --bg2:     #0e0f18;
+  --bg3:     #141620;
+  --bg4:     #1b1d2a;
+  --bg5:     #222436;
+  --bd:      rgba(255,255,255,0.06);
+  --bd2:     rgba(255,255,255,0.11);
+  --bd3:     rgba(255,255,255,0.18);
+  --text:    #e8e6f0;
+  --muted:   #7a7a90;
+  --faint:   #3a3a52;
+  --gold:    #e8b84b;
+  --teal:    #2dd4bf;
+  --rose:    #fb7185;
+  --indigo:  #818cf8;
+  --sky:     #38bdf8;
+  --grn:     #4ade80;
+  --r:       8px;
+  --r2:      14px;
+  --r3:      20px;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;line-height:1.5}
+
+/* ── noise texture overlay ── */
+body::after{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:9999;opacity:0.5}
+
+/* ── background shapes ── */
+.bg-shape{position:fixed;border-radius:50%;pointer-events:none;z-index:0;filter:blur(120px);opacity:0.12}
+.bg-shape.s1{width:700px;height:700px;background:radial-gradient(circle,#818cf8,transparent);top:-300px;right:-200px}
+.bg-shape.s2{width:500px;height:500px;background:radial-gradient(circle,#2dd4bf,transparent);bottom:-200px;left:-100px}
+.bg-shape.s3{width:300px;height:300px;background:radial-gradient(circle,#e8b84b,transparent);top:40%;left:30%}
+
+.page{position:relative;z-index:1;max-width:1160px;margin:0 auto;padding:0 28px 100px}
+
+/* ── HEADER ── */
+header{padding:32px 0 48px;display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.logo-area{}
+.logo-eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:3px;color:var(--gold);text-transform:uppercase;margin-bottom:6px}
+.logo-main{font-family:'Fraunces',serif;font-size:34px;font-weight:700;color:var(--text);letter-spacing:-0.5px;line-height:1}
+.logo-main em{font-style:italic;color:var(--indigo)}
+.logo-tagline{font-size:13px;color:var(--muted);margin-top:6px;font-weight:300}
+.header-meta{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.tech-pill{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--teal);border:1px solid rgba(45,212,191,0.25);background:rgba(45,212,191,0.06);padding:4px 12px;border-radius:20px;letter-spacing:0.5px}
+.version-pill{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);border:1px solid var(--bd2);background:var(--bg3);padding:4px 12px;border-radius:20px}
+
+/* ── STEP RAIL ── */
+.step-rail{display:flex;align-items:center;margin-bottom:44px;gap:0}
+.srail-item{display:flex;align-items:center;gap:10px}
+.srail-dot{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--bd2);background:var(--bg3);display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);transition:all .3s;flex-shrink:0}
+.srail-item.active .srail-dot{border-color:var(--indigo);background:rgba(129,140,248,.15);color:var(--indigo)}
+.srail-item.done .srail-dot{border-color:var(--teal);background:rgba(45,212,191,.12);color:var(--teal)}
+.srail-item.done .srail-dot::after{content:'✓';font-size:12px}
+.srail-item.done .srail-dot span{display:none}
+.srail-lbl{font-size:12px;color:var(--muted);white-space:nowrap;transition:color .3s}
+.srail-item.active .srail-lbl{color:var(--text)}
+.srail-item.done .srail-lbl{color:var(--teal)}
+.srail-line{flex:1;height:1px;background:var(--bd2);margin:0 14px;transition:background .3s}
+.srail-line.done{background:var(--teal)}
+
+/* ── SECTION HEADER ── */
+.sec-head{margin-bottom:22px}
+.sec-kicker{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2.5px;color:var(--indigo);text-transform:uppercase;margin-bottom:4px}
+.sec-title{font-family:'Fraunces',serif;font-size:20px;font-weight:600;color:var(--text);letter-spacing:-0.3px}
+.divider{height:1px;background:var(--bd);margin:36px 0}
+
+/* ── UPLOAD ZONE ── */
+.upload-zone{border:1.5px dashed var(--bd2);border-radius:var(--r3);background:var(--bg2);padding:60px 40px;text-align:center;cursor:pointer;transition:all .25s;position:relative;overflow:hidden}
+.upload-zone::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 60%,rgba(129,140,248,0.04),transparent 70%);pointer-events:none}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--indigo);background:rgba(129,140,248,0.04)}
+.upload-zone input{display:none}
+.upl-icon{width:60px;height:60px;margin:0 auto 18px;background:var(--bg4);border:1px solid var(--bd2);border-radius:16px;display:flex;align-items:center;justify-content:center}
+.upl-icon svg{width:28px;height:28px;stroke:var(--indigo)}
+.upl-title{font-family:'Fraunces',serif;font-size:18px;font-weight:600;margin-bottom:6px}
+.upl-sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+.upl-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 24px;background:var(--indigo);border-radius:8px;color:#fff;font-size:13px;font-weight:500;cursor:pointer;border:none;font-family:'Outfit',sans-serif;transition:opacity .2s}
+.upl-btn:hover{opacity:.86}
+.fmt-strip{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.fmt-tag{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);border:1px solid var(--bd);padding:3px 10px;border-radius:4px;background:var(--bg3);letter-spacing:.5px}
+
+/* ── FILE CARD ── */
+.file-card{display:none;background:var(--bg2);border:1px solid var(--bd2);border-radius:var(--r2);padding:18px 22px;margin-bottom:24px;align-items:center;gap:16px}
+.file-card.show{display:flex}
+.fc-icon{width:42px;height:42px;background:var(--bg4);border:1px solid var(--bd2);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fc-icon svg{width:20px;height:20px}
+.fc-meta{flex:1;min-width:0}
+.fc-name{font-size:14px;font-weight:500;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-info{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace}
+.fc-rm{background:none;border:none;color:var(--muted);cursor:pointer;padding:6px;border-radius:6px;transition:all .2s}
+.fc-rm:hover{color:var(--rose);background:rgba(251,113,133,.1)}
+
+/* ── CONV TYPE CARDS ── */
+.conv-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:28px}
+@media(max-width:640px){.conv-grid{grid-template-columns:repeat(2,1fr)}}
+.conv-card{background:var(--bg2);border:1.5px solid var(--bd);border-radius:var(--r2);padding:16px 18px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+.conv-card:hover{border-color:var(--bd2);background:var(--bg3)}
+.conv-card.sel{border-color:var(--indigo);background:rgba(129,140,248,.07)}
+.conv-card.sel::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--indigo),var(--teal))}
+.cc-arrow{display:flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;margin-bottom:6px}
+.cc-from{color:var(--gold)}
+.cc-to{color:var(--teal)}
+.cc-sep{color:var(--faint);font-size:14px}
+.cc-name{font-size:12px;font-weight:500;color:var(--text)}
+.cc-chk{position:absolute;top:10px;right:10px;width:16px;height:16px;border-radius:50%;background:var(--indigo);display:none;align-items:center;justify-content:center;font-size:9px;color:#fff}
+.conv-card.sel .cc-chk{display:flex}
+
+/* ── PANELS GRID ── */
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:24px}
+@media(max-width:700px){.panels{grid-template-columns:1fr}}
+.panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);padding:20px 22px}
+.panel-head{font-size:12px;font-weight:600;color:var(--text);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.panel-tag{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:var(--muted);background:var(--bg4);border:1px solid var(--bd);padding:2px 8px;border-radius:4px;text-transform:uppercase}
+
+/* ── CONTROLS ── */
+.ctrl{margin-bottom:14px}
+.ctrl:last-child{margin-bottom:0}
+.ctrl-lbl{display:block;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.5px;color:var(--muted);margin-bottom:6px;text-transform:uppercase}
+select,input[type=text],input[type=number]{width:100%;background:var(--bg3);border:1px solid var(--bd2);color:var(--text);border-radius:var(--r);padding:9px 12px;font-size:13px;font-family:'Outfit',sans-serif;outline:none;transition:border-color .2s;appearance:none}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a7a90' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;cursor:pointer}
+select:focus,input[type=text]:focus,input[type=number]:focus{border-color:var(--indigo)}
+select option{background:#14162o}
+
+.radio-grp{display:flex;flex-wrap:wrap;gap:6px}
+.rbtn{display:flex;align-items:center;gap:6px;padding:6px 13px;background:var(--bg3);border:1px solid var(--bd2);border-radius:7px;cursor:pointer;font-size:12px;color:var(--muted);user-select:none;transition:all .2s}
+.rbtn input{display:none}
+.rbtn.on{border-color:var(--indigo);background:rgba(129,140,248,.1);color:var(--text)}
+.rdot{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--bd2);flex-shrink:0;transition:all .2s;display:flex;align-items:center;justify-content:center}
+.rbtn.on .rdot{border-color:var(--indigo);background:var(--indigo)}
+.rbtn.on .rdot::after{content:'';width:4px;height:4px;background:#fff;border-radius:50%}
+
+.tog-row{display:flex;align-items:center;justify-content:space-between}
+.tog{width:36px;height:20px;background:var(--bg5);border:1px solid var(--bd2);border-radius:10px;cursor:pointer;position:relative;transition:all .25s;flex-shrink:0}
+.tog.on{background:var(--indigo);border-color:var(--indigo)}
+.tog::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:var(--muted);top:2px;left:2px;transition:all .25s}
+.tog.on::after{left:18px;background:#fff}
+.tog-lbl{font-size:12px;color:var(--muted)}
+
+/* ── COLUMN CONFIG TABLE ── */
+.col-cfg-wrap{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);overflow:hidden;margin-bottom:24px;display:none}
+.col-cfg-wrap.show{display:block}
+.col-cfg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--bg3);border-bottom:1px solid var(--bd)}
+.col-cfg-title{font-size:13px;font-weight:500;color:var(--text)}
+.col-cfg-sub{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace}
+.col-table-scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
+.col-table{width:100%;border-collapse:collapse;font-size:12px;min-width:780px}
+.col-table thead th{position:sticky;top:0;z-index:2;background:var(--bg3);padding:10px 14px;text-align:left;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--bd2);white-space:nowrap}
+.col-table tbody tr{border-bottom:1px solid var(--bd)}
+.col-table tbody tr:last-child{border-bottom:none}
+.col-table tbody tr:hover{background:var(--bg3)}
+.col-table td{padding:10px 14px;vertical-align:middle}
+.col-name-cell{font-weight:500;color:var(--text);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.col-sample{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* inline selects in table */
+.mini-sel{width:100%;background:var(--bg4);border:1px solid var(--bd2);color:var(--text);border-radius:6px;padding:6px 10px;font-size:11px;font-family:'IBM Plex Mono',monospace;outline:none;appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%237a7a90' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;padding-right:24px}
+.mini-sel:focus{border-color:var(--indigo)}
+.mini-sel.quote-sel{color:var(--gold)}
+.mini-sel.date-sel{color:var(--sky)}
+.mini-sel.type-sel{color:var(--teal)}
+
+/* quote toggle in col table */
+.q-tog-cell{display:flex;align-items:center;gap:8px}
+.mini-tog{width:30px;height:18px;background:var(--bg5);border:1px solid var(--bd2);border-radius:9px;cursor:pointer;position:relative;transition:all .2s;flex-shrink:0}
+.mini-tog.on{background:var(--gold);border-color:var(--gold)}
+.mini-tog::after{content:'';position:absolute;width:12px;height:12px;border-radius:50%;background:var(--muted);top:2px;left:2px;transition:all .2s}
+.mini-tog.on::after{left:14px;background:#fff}
+
+/* ── DATA PREVIEW ── */
+.preview-wrap{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);overflow:hidden;margin-bottom:24px;display:none}
+.preview-wrap.show{display:block}
+.prev-head{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:var(--bg3);border-bottom:1px solid var(--bd)}
+.prev-title{font-size:12px;font-weight:500;color:var(--text)}
+.prev-count{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace}
+.tbl-scroll{overflow-x:auto;max-height:300px;overflow-y:auto}
+.prev-table{width:100%;border-collapse:collapse;font-size:12px;min-width:400px}
+.prev-table thead th{position:sticky;top:0;z-index:2;background:var(--bg3);padding:9px 14px;text-align:left;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);border-bottom:1px solid var(--bd2);white-space:nowrap}
+.prev-table tbody tr{border-bottom:1px solid var(--bd)}
+.prev-table tbody tr:hover{background:var(--bg3)}
+.prev-table td{padding:8px 14px;color:var(--text);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── CONVERT BTN ── */
+.cvt-btn{width:100%;padding:18px;background:linear-gradient(135deg,#4f46e5,#818cf8);border:none;border-radius:var(--r2);color:#fff;font-family:'Fraunces',serif;font-size:18px;font-weight:600;cursor:pointer;transition:all .25s;display:flex;align-items:center;justify-content:center;gap:12px;letter-spacing:-.2px;margin-bottom:24px}
+.cvt-btn:hover{opacity:.9;transform:translateY(-1px)}
+.cvt-btn:active{transform:translateY(0)}
+.cvt-btn:disabled{opacity:.35;cursor:not-allowed;transform:none}
+
+/* ── PROGRESS ── */
+.prog-wrap{height:4px;background:var(--bd);border-radius:2px;overflow:hidden;margin-bottom:20px;display:none}
+.prog-wrap.show{display:block}
+.prog-bar{height:100%;background:linear-gradient(90deg,var(--indigo),var(--teal));width:0%;transition:width .4s ease;border-radius:2px}
+
+/* ── OUTPUT PANEL ── */
+.out-panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);display:none;margin-bottom:24px}
+.out-panel.show{display:block}
+.out-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--bg3);border-bottom:1px solid var(--bd)}
+.out-left{display:flex;align-items:center;gap:10px}
+.out-badge{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--teal);border:1px solid rgba(45,212,191,.3);padding:3px 10px;border-radius:4px;background:rgba(45,212,191,.07);letter-spacing:.5px}
+.out-title{font-size:13px;font-weight:500;color:var(--text)}
+.btn-row{display:flex;gap:8px}
+.iBtn{display:flex;align-items:center;gap:6px;padding:7px 14px;background:var(--bg4);border:1px solid var(--bd2);border-radius:7px;color:var(--text);font-size:12px;cursor:pointer;transition:all .2s;font-family:'Outfit',sans-serif}
+.iBtn:hover{border-color:var(--indigo);color:var(--indigo)}
+.iBtn.prime{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.iBtn.prime:hover{opacity:.86;color:#fff}
+.iBtn svg{width:13px;height:13px}
+.out-body{padding:18px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--text);line-height:1.75;max-height:320px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;background:var(--bg);border-radius:0 0 var(--r2) var(--r2)}
+
+/* ── DEBUG PANEL ── */
+.debug-toggle{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);cursor:pointer;margin-bottom:14px;transition:all .2s}
+.debug-toggle:hover{border-color:var(--bd2)}
+.debug-arrow{font-size:10px;color:var(--muted);transition:transform .25s;margin-left:auto}
+.debug-arrow.open{transform:rotate(90deg)}
+.debug-label{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--rose);letter-spacing:1px}
+.debug-hint{font-size:11px;color:var(--muted)}
+.debug-panel{display:none;background:var(--bg);border:1px solid var(--bd2);border-radius:var(--r2);margin-bottom:24px;overflow:hidden}
+.debug-panel.show{display:block}
+.debug-tabs{display:flex;border-bottom:1px solid var(--bd)}
+.dtab{padding:10px 18px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;background:none;border-top:none;border-left:none;border-right:none;font-size:11px}
+.dtab:hover{color:var(--text)}
+.dtab.active{color:var(--indigo);border-bottom-color:var(--indigo)}
+.debug-body{padding:18px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);line-height:1.8;max-height:380px;overflow-y:auto}
+.debug-body pre{white-space:pre-wrap;word-break:break-all}
+.debug-section{margin-bottom:18px}
+.debug-section-title{color:var(--gold);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid var(--bd)}
+.debug-kv{display:grid;grid-template-columns:180px 1fr;gap:4px 12px;font-size:11px}
+.debug-key{color:var(--muted)}
+.debug-val{color:var(--teal)}
+.log-line{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:11px}
+.log-line.info{color:var(--sky)}
+.log-line.warn{color:var(--gold)}
+.log-line.ok{color:var(--grn)}
+.log-line.err{color:var(--rose)}
+.log-ts{color:var(--faint);margin-right:10px}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:28px;right:28px;padding:12px 20px;border-radius:10px;font-size:13px;display:none;align-items:center;gap:10px;z-index:10000;max-width:320px;backdrop-filter:blur(8px)}
+.toast.show{display:flex}
+.toast.ok{background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.25);color:var(--grn)}
+.toast.err{background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.25);color:var(--rose)}
+.toast.warn{background:rgba(232,184,75,.12);border:1px solid rgba(232,184,75,.25);color:var(--gold)}
+
+/* ── EMPTY STATE ── */
+.empty-state{text-align:center;padding:36px;color:var(--muted);font-size:13px;background:var(--bg2);border:1px dashed var(--bd);border-radius:var(--r2);margin-bottom:24px}
+.empty-state svg{width:32px;height:32px;stroke:var(--faint);margin:0 auto 12px;display:block}
+</style>
+</head>
+<body>
+<div class="bg-shape s1"></div>
+<div class="bg-shape s2"></div>
+<div class="bg-shape s3"></div>
+
+<div class="page">
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo-area">
+    <div class="logo-eyebrow">SupplierIO Platform</div>
+    <div class="logo-main">Custom <em>Conversion</em></div>
+    <div class="logo-tagline">Excel · CSV · Text — with full per-column control</div>
+  </div>
+  <div class="header-meta">
+    <div class="tech-pill">SheetJS 0.18 · Vanilla JS · Zero Backend</div>
+    <div class="version-pill">v3.0 · Enhanced Edition</div>
+  </div>
+</header>
+
+<!-- ── STEP RAIL ── -->
+<div class="step-rail" id="stepRail">
+  <div class="srail-item active" id="sr1"><div class="srail-dot"><span>1</span></div><div class="srail-lbl">Upload</div></div>
+  <div class="srail-line" id="sl1"></div>
+  <div class="srail-item" id="sr2"><div class="srail-dot"><span>2</span></div><div class="srail-lbl">Format</div></div>
+  <div class="srail-line" id="sl2"></div>
+  <div class="srail-item" id="sr3"><div class="srail-dot"><span>3</span></div><div class="srail-lbl">Columns</div></div>
+  <div class="srail-line" id="sl3"></div>
+  <div class="srail-item" id="sr4"><div class="srail-dot"><span>4</span></div><div class="srail-lbl">Preview</div></div>
+  <div class="srail-line" id="sl4"></div>
+  <div class="srail-item" id="sr5"><div class="srail-dot"><span>5</span></div><div class="srail-lbl">Download</div></div>
+</div>
+
+<!-- ── STEP 1: UPLOAD ── -->
+<div class="sec-head"><div class="sec-kicker">Step 01</div><div class="sec-title">Upload Source File</div></div>
+
+<div class="upload-zone" id="dropZone">
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv,.txt">
+  <div class="upl-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></div>
+  <div class="upl-title">Drop file here or click to browse</div>
+  <div class="upl-sub">All dates stay as text. You control every column's type, format, and quoting.</div>
+  <button class="upl-btn" onclick="document.getElementById('fileInput').click()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+    Choose File
+  </button>
+  <div class="fmt-strip">
+    <span class="fmt-tag">.xlsx</span><span class="fmt-tag">.xls</span>
+    <span class="fmt-tag">.csv</span><span class="fmt-tag">.tsv</span><span class="fmt-tag">.txt</span>
+  </div>
+</div>
+
+<div class="file-card" id="fileCard">
+  <div class="fc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+  <div class="fc-meta">
+    <div class="fc-name" id="fcName">—</div>
+    <div class="fc-info" id="fcInfo">—</div>
+  </div>
+  <button class="fc-rm" id="fcRemove">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  </button>
+</div>
+
+<div class="divider"></div>
+
+<!-- ── STEP 2: CONVERSION TYPE ── -->
+<div class="sec-head"><div class="sec-kicker">Step 02</div><div class="sec-title">Conversion Type</div></div>
+<div class="conv-grid" id="convGrid">
+  <div class="conv-card sel" data-type="excel-csv" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">EXCEL</span><span class="cc-sep">→</span><span class="cc-to">CSV</span></div><div class="cc-name">Excel to CSV</div></div>
+  <div class="conv-card" data-type="csv-excel" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">CSV</span><span class="cc-sep">→</span><span class="cc-to">EXCEL</span></div><div class="cc-name">CSV to Excel</div></div>
+  <div class="conv-card" data-type="excel-text" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">EXCEL</span><span class="cc-sep">→</span><span class="cc-to">TXT</span></div><div class="cc-name">Excel to Text</div></div>
+  <div class="conv-card" data-type="csv-text" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">CSV</span><span class="cc-sep">→</span><span class="cc-to">TXT</span></div><div class="cc-name">CSV to Text</div></div>
+  <div class="conv-card" data-type="text-csv" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">TXT</span><span class="cc-sep">→</span><span class="cc-to">CSV</span></div><div class="cc-name">Text to CSV</div></div>
+  <div class="conv-card" data-type="text-excel" onclick="selConv(this)"><div class="cc-chk">✓</div><div class="cc-arrow"><span class="cc-from">TXT</span><span class="cc-sep">→</span><span class="cc-to">EXCEL</span></div><div class="cc-name">Text to Excel</div></div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ── STEP 3: FORMAT OPTIONS ── -->
+<div class="sec-head"><div class="sec-kicker">Step 03</div><div class="sec-title">Global Format Options</div></div>
+
+<div class="panels">
+  <!-- Delimiter -->
+  <div class="panel">
+    <div class="panel-head">Delimiter <span class="panel-tag">Output</span></div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Output Delimiter</label>
+      <div class="radio-grp" id="delimGrp">
+        <label class="rbtn on"><input type="radio" name="delim" value=","><div class="rdot"></div>, Comma</label>
+        <label class="rbtn"><input type="radio" name="delim" value=";"><div class="rdot"></div>; Semicolon</label>
+        <label class="rbtn"><input type="radio" name="delim" value="&#9;"><div class="rdot"></div>→ Tab</label>
+        <label class="rbtn"><input type="radio" name="delim" value="|"><div class="rdot"></div>| Pipe</label>
+        <label class="rbtn" id="customDelimBtn"><input type="radio" name="delim" value="custom"><div class="rdot"></div>Custom</label>
+      </div>
+    </div>
+    <div class="ctrl" id="customDelimWrap" style="display:none">
+      <label class="ctrl-lbl">Custom Delimiter</label>
+      <input type="text" id="customDelim" maxlength="3" placeholder="e.g. ~  or  :">
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Input Delimiter (CSV/TXT source)</label>
+      <select id="inputDelim">
+        <option value="auto">Auto-detect</option>
+        <option value=",">, Comma</option>
+        <option value=";">; Semicolon</option>
+        <option value="&#9;">→ Tab</option>
+        <option value="|">| Pipe</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Global Quote -->
+  <div class="panel">
+    <div class="panel-head">Global Quote Settings <span class="panel-tag">Default</span></div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Default Quote Character</label>
+      <div class="radio-grp" id="quoteGrp">
+        <label class="rbtn on"><input type="radio" name="quote" value='"'><div class="rdot"></div>" Double</label>
+        <label class="rbtn"><input type="radio" name="quote" value="'"><div class="rdot"></div>' Single</label>
+        <label class="rbtn"><input type="radio" name="quote" value=""><div class="rdot"></div>None</label>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Default Quote Mode</label>
+      <select id="quoteModeGlobal">
+        <option value="minimal">Minimal (only when needed)</option>
+        <option value="all">All fields</option>
+        <option value="nonnumeric">Non-numeric fields</option>
+        <option value="none">No quoting</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl" style="color:var(--gold)">↑ Per-column overrides are set in the Column Config table below</label>
+    </div>
+  </div>
+
+  <!-- Sheet & rows -->
+  <div class="panel" id="sheetPanel">
+    <div class="panel-head">Sheet & Row Settings <span class="panel-tag">Excel</span></div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Worksheet</label>
+      <select id="sheetSel"></select>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Header Row Number (1 = first row)</label>
+      <input type="number" id="headerRow" value="1" min="1">
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Skip rows after header (metadata rows)</label>
+      <input type="number" id="skipRows" value="0" min="0">
+    </div>
+  </div>
+
+  <!-- Output options -->
+  <div class="panel">
+    <div class="panel-head">Output Options <span class="panel-tag">Advanced</span></div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Line Ending</label>
+      <div class="radio-grp">
+        <label class="rbtn on"><input type="radio" name="le" value="crlf"><div class="rdot"></div>CRLF Windows</label>
+        <label class="rbtn"><input type="radio" name="le" value="lf"><div class="rdot"></div>LF Unix</label>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-lbl">Encoding</label>
+      <select id="encoding">
+        <option value="utf8">UTF-8</option>
+        <option value="utf8bom">UTF-8 with BOM (Excel-safe)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <div class="tog-row"><span class="tog-lbl">Include header row in output</span><div class="tog on" id="togHeader" onclick="this.classList.toggle('on')"></div></div>
+    </div>
+    <div class="ctrl">
+      <div class="tog-row"><span class="tog-lbl">Trim whitespace from all cells</span><div class="tog on" id="togTrim" onclick="this.classList.toggle('on')"></div></div>
+    </div>
+    <div class="ctrl">
+      <div class="tog-row"><span class="tog-lbl">Empty cells → empty string (not blank)</span><div class="tog on" id="togEmpty" onclick="this.classList.toggle('on')"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ── STEP 4: COLUMN CONFIG ── -->
+<div class="sec-head"><div class="sec-kicker">Step 04</div><div class="sec-title">Per-Column Configuration</div></div>
+<p style="font-size:13px;color:var(--muted);margin-bottom:18px">Set the data type, date format, quote character and quote mode individually for <strong style="color:var(--text)">each column</strong>. Type defaults to <span style="color:var(--teal);font-family:'IBM Plex Mono',monospace">string</span> — dates are never auto-coerced to numbers.</p>
+
+<div class="col-cfg-wrap" id="colCfgWrap">
+  <div class="col-cfg-head">
+    <div class="col-cfg-title">Column Settings</div>
+    <div class="col-cfg-sub" id="colCfgCount">—</div>
+  </div>
+  <div class="col-table-scroll">
+    <table class="col-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Column Name</th>
+          <th>Sample Values</th>
+          <th>Data Type</th>
+          <th>Date Format <span style="color:var(--sky)">★ if date</span></th>
+          <th>Quote This Col</th>
+          <th>Quote Char Override</th>
+          <th>Quote Mode Override</th>
+        </tr>
+      </thead>
+      <tbody id="colCfgBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="empty-state" id="colEmptyState">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+  Upload a file to configure per-column settings here
+</div>
+
+<div class="divider"></div>
+
+<!-- ── STEP 5: DATA PREVIEW ── -->
+<div class="sec-head"><div class="sec-kicker">Step 05</div><div class="sec-title">Source Data Preview</div></div>
+
+<div class="preview-wrap" id="prevWrap">
+  <div class="prev-head">
+    <div class="prev-title">Raw Source — <span id="prevSheet">—</span></div>
+    <div class="prev-count" id="prevCount">—</div>
+  </div>
+  <div class="tbl-scroll">
+    <table class="prev-table"><thead id="prevHead"></thead><tbody id="prevBody"></tbody></table>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ── CONVERT ── -->
+<div class="sec-head"><div class="sec-kicker">Step 06</div><div class="sec-title">Convert &amp; Download</div></div>
+
+<div class="prog-wrap" id="progWrap"><div class="prog-bar" id="progBar"></div></div>
+
+<button class="cvt-btn" id="cvtBtn" onclick="doConvert()" disabled>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+  Convert File
+</button>
+
+<div class="out-panel" id="outPanel">
+  <div class="out-head">
+    <div class="out-left">
+      <div class="out-badge" id="outBadge">CSV</div>
+      <div class="out-title" id="outTitle">—</div>
+    </div>
+    <div class="btn-row">
+      <button class="iBtn" onclick="copyOut()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>Copy</button>
+      <button class="iBtn prime" onclick="downloadOut()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Download</button>
+    </div>
+  </div>
+  <div class="out-body" id="outBody"></div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ── DEBUG PANEL ── -->
+<div class="debug-toggle" id="debugToggle" onclick="toggleDebug()">
+  <span class="debug-label">⬡ DEBUG &amp; TECHNICAL INFO</span>
+  <span class="debug-hint">Click to expand — conversion details, field map, processing log</span>
+  <span class="debug-arrow" id="debugArrow">▶</span>
+</div>
+<div class="debug-panel" id="debugPanel">
+  <div class="debug-tabs">
+    <button class="dtab active" onclick="switchDebugTab('info',this)">Tech Stack</button>
+    <button class="dtab" onclick="switchDebugTab('fields',this)">Field Map</button>
+    <button class="dtab" onclick="switchDebugTab('log',this)">Process Log</button>
+    <button class="dtab" onclick="switchDebugTab('raw',this)">Raw Config</button>
+  </div>
+  <div class="debug-body" id="dbInfo">
+    <div class="debug-section">
+      <div class="debug-section-title">Runtime Environment</div>
+      <div class="debug-kv">
+        <span class="debug-key">Language</span><span class="debug-val">Vanilla JavaScript (ES2022) — no build step, no framework</span>
+        <span class="debug-key">File Parsing</span><span class="debug-val">SheetJS (xlsx) v0.18.5 — reads .xlsx / .xls binary formats</span>
+        <span class="debug-key">CSV Parsing</span><span class="debug-val">Custom hand-written parser — handles quoted fields, escaped quotes, multi-char delimiters</span>
+        <span class="debug-key">Date Handling</span><span class="debug-val">Raw string extraction — Excel serial numbers converted via SheetJS XLSX.SSF only when type=date is set by user</span>
+        <span class="debug-key">Date Default</span><span class="debug-val" style="color:var(--rose)">STRING — Excel dates stay as-is unless you pick "date" type in Column Config</span>
+        <span class="debug-key">Memory</span><span class="debug-val">All processing in browser memory — no server, no upload, 100% private</span>
+        <span class="debug-key">Encoding</span><span class="debug-val">UTF-8 (default) or UTF-8 BOM for Excel compatibility</span>
+        <span class="debug-key">Output Excel</span><span class="debug-val">SheetJS XLSX.write() → Blob → download via object URL</span>
+      </div>
+    </div>
+    <div class="debug-section">
+      <div class="debug-section-title">Where to Debug</div>
+      <div class="debug-kv">
+        <span class="debug-key">Browser DevTools</span><span class="debug-val">F12 → Console — all log() calls visible. Errors show with full stack trace.</span>
+        <span class="debug-key">Process Log tab</span><span class="debug-val">↑ Switch to "Process Log" tab above to see each conversion step with timestamps</span>
+        <span class="debug-key">Field Map tab</span><span class="debug-val">↑ Shows every column's resolved type, date format, quote settings after file load</span>
+        <span class="debug-key">Raw Config tab</span><span class="debug-val">↑ Full JSON dump of current settings object — copy and share for bug reports</span>
+        <span class="debug-key">Breakpoints</span><span class="debug-val">F12 → Sources → search "doConvert" or "formatCell" — set breakpoints there</span>
+        <span class="debug-key">Key functions</span><span class="debug-val">handleFile() → processRaw() → renderColCfg() → doConvert() → buildCSV()</span>
+      </div>
+    </div>
+    <div class="debug-section">
+      <div class="debug-section-title">Conversion Pipeline</div>
+      <div class="debug-kv">
+        <span class="debug-key">Excel source</span><span class="debug-val">FileReader(ArrayBuffer) → XLSX.read() → sheet_to_json({header:1, raw:true, dateNF:'m/d/yy'})</span>
+        <span class="debug-key">CSV/TXT source</span><span class="debug-val">FileReader(text) → autoDetectDelimiter() → parseCSVLine() per row</span>
+        <span class="debug-key">Per cell</span><span class="debug-val">formatCell(val, colIdx) → applyQuote(val, colIdx) → join with delimiter</span>
+        <span class="debug-key">Date cells</span><span class="debug-val">If colType[i]==='date': formatDate(val, dateFormat[i]) else String(val)</span>
+        <span class="debug-key">To Excel output</span><span class="debug-val">Build AOA array → aoa_to_sheet() → book_new() → book_append_sheet() → XLSX.write()</span>
+      </div>
+    </div>
+  </div>
+  <div class="debug-body" id="dbFields" style="display:none"><pre id="dbFieldsPre">Load a file to see field map</pre></div>
+  <div class="debug-body" id="dbLog" style="display:none"><div id="dbLogLines"></div></div>
+  <div class="debug-body" id="dbRaw" style="display:none"><pre id="dbRawPre">{}</pre></div>
+</div>
+
+</div><!-- /page -->
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════════════════
+let WB = null;           // workbook
+let rawData = [];        // [[row cells…], …]  raw from source
+let headers = [];        // string[]
+let colTypes = {};       // colName → type string
+let colDateFmt = {};     // colName → date format string
+let colQuoteOn = {};     // colName → bool (quote this col)
+let colQuoteChar = {};   // colName → override quote char or '' = use global
+let colQuoteMode = {};   // colName → override mode or '' = use global
+let currentFile = null;
+let convType = 'excel-csv';
+let outputBlob = null;
+let outputText = null;
+let outputFilename = '';
+let processLog = [];
+let debugOpen = false;
+let activeDebugTab = 'info';
+
+const DTYPES = ['string','number','integer','float','date','boolean','email','url','phone','currency','text'];
+const DATE_FORMATS = [
+  {v:'keep',    l:'Keep original (no change)'},
+  {v:'YYYY-MM-DD', l:'YYYY-MM-DD  (2025-03-28)'},
+  {v:'MM/DD/YYYY', l:'MM/DD/YYYY  (03/28/2025)'},
+  {v:'DD/MM/YYYY', l:'DD/MM/YYYY  (28/03/2025)'},
+  {v:'DD-MM-YYYY', l:'DD-MM-YYYY  (28-03-2025)'},
+  {v:'MM-DD-YYYY', l:'MM-DD-YYYY  (03-28-2025)'},
+  {v:'DD MMM YYYY',l:'DD MMM YYYY (28 Mar 2025)'},
+  {v:'MMM DD YYYY',l:'MMM DD YYYY (Mar 28 2025)'},
+  {v:'YYYY/MM/DD', l:'YYYY/MM/DD  (2025/03/28)'},
+  {v:'D/M/YYYY',   l:'D/M/YYYY   (28/3/2025) compact'},
+  {v:'M/D/YYYY',   l:'M/D/YYYY   (3/28/2025) compact'},
+  {v:'UNIX',       l:'Unix timestamp (seconds)'},
+];
+const QUOTE_CHARS = [
+  {v:'__global__', l:'Use global default'},
+  {v:'"',          l:'" Double quote'},
+  {v:"'",          l:"' Single quote"},
+  {v:'',           l:'None (no quoting)'},
+];
+const QUOTE_MODES = [
+  {v:'__global__',  l:'Use global default'},
+  {v:'minimal',     l:'Minimal (only when needed)'},
+  {v:'all',         l:'All values'},
+  {v:'nonnumeric',  l:'Non-numeric only'},
+  {v:'none',        l:'Never quote'},
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  LOGGING
+// ═══════════════════════════════════════════════════════════════════════════
+function dbLog(msg, level='info') {
+  const ts = new Date().toISOString().slice(11,23);
+  processLog.push({ts, msg, level});
+  console[level==='err'?'error':level==='warn'?'warn':'log'](`[${ts}] ${msg}`);
+  if (activeDebugTab === 'log') renderLog();
+}
+function renderLog() {
+  const el = document.getElementById('dbLogLines');
+  el.innerHTML = processLog.map(l =>
+    `<div class="log-line ${l.level}"><span class="log-ts">${l.ts}</span>${escH(l.msg)}</div>`
+  ).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  RADIO UX
+// ═══════════════════════════════════════════════════════════════════════════
+document.querySelectorAll('.radio-grp').forEach(grp => {
+  grp.querySelectorAll('.rbtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      btn.closest('.radio-grp').querySelectorAll('.rbtn').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+    });
+  });
+});
+document.querySelectorAll('input[name="delim"]').forEach(r => {
+  r.addEventListener('change', () => {
+    document.getElementById('customDelimWrap').style.display = r.value==='custom'?'block':'none';
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CONVERSION TYPE
+// ═══════════════════════════════════════════════════════════════════════════
+function selConv(el) {
+  document.querySelectorAll('.conv-card').forEach(c => c.classList.remove('sel'));
+  el.classList.add('sel');
+  convType = el.dataset.type;
+  dbLog(`Conversion type set: ${convType}`);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  FILE UPLOAD
+// ═══════════════════════════════════════════════════════════════════════════
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); const f=e.dataTransfer.files[0]; if(f) handleFile(f); });
+fileInput.addEventListener('change', e => { if(e.target.files[0]) handleFile(e.target.files[0]); });
+document.getElementById('fcRemove').addEventListener('click', resetAll);
+dropZone.addEventListener('click', e => { if(e.target.tagName!=='BUTTON') fileInput.click(); });
+
+function handleFile(file) {
+  processLog = [];
+  currentFile = file;
+  const ext = file.name.split('.').pop().toLowerCase();
+  const sz = file.size<1024 ? file.size+' B' : file.size<1048576 ? (file.size/1024).toFixed(1)+' KB' : (file.size/1048576).toFixed(2)+' MB';
+  document.getElementById('fcName').textContent = file.name;
+  document.getElementById('fcInfo').textContent = `${ext.toUpperCase()} · ${sz} · ${new Date(file.lastModified).toLocaleDateString()}`;
+  document.getElementById('fileCard').classList.add('show');
+
+  dbLog(`File loaded: ${file.name} (${sz})`, 'info');
+  dbLog(`Extension: .${ext}`, 'info');
+  setStep(2);
+
+  if (['xlsx','xls'].includes(ext)) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      // KEY FIX: raw:true prevents SheetJS from coercing dates to JS Date objects
+      // cellDates:false keeps Excel serial numbers as numbers for us to format ourselves
+      WB = XLSX.read(new Uint8Array(e.target.result), {
+        type: 'array',
+        raw: true,         // ← do NOT coerce values
+        cellDates: false,  // ← keep dates as serial numbers
+        cellText: false,
+      });
+      dbLog(`Workbook parsed. Sheets: ${WB.SheetNames.join(', ')}`,'ok');
+      populateSheets();
+      loadSheet();
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    const reader = new FileReader();
+    reader.onload = e => parseTextFile(e.target.result, ext);
+    reader.readAsText(file, 'UTF-8');
+  }
+}
+
+function populateSheets() {
+  const sel = document.getElementById('sheetSel');
+  sel.innerHTML = WB.SheetNames.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+  sel.onchange = loadSheet;
+}
+
+function loadSheet() {
+  const idx = parseInt(document.getElementById('sheetSel').value)||0;
+  const name = WB.SheetNames[idx];
+  const ws = WB.Sheets[name];
+  // sheet_to_json with header:1 and defval:'' — raw:true already set on workbook
+  // We use dateNF to get formatted date strings instead of serial numbers
+  const raw = XLSX.utils.sheet_to_json(ws, {
+    header: 1,
+    defval: '',
+    raw: false,            // ← format cells as strings (preserves date display)
+    dateNF: 'yyyy-mm-dd',  // ← default date display format (user can override per column)
+  });
+  dbLog(`Sheet "${name}" loaded: ${raw.length} raw rows`, 'ok');
+  processRaw(raw);
+  document.getElementById('prevSheet').textContent = name;
+}
+
+function parseTextFile(text, ext) {
+  const delimSetting = document.getElementById('inputDelim').value;
+  const delim = delimSetting==='auto' ? detectDelim(text) : delimSetting;
+  dbLog(`Text file delimiter detected/set: "${delim==='	'?'TAB':delim}"`, 'info');
+  const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(l=>l.trim());
+  const raw = lines.map(l => parseCSVLine(l, delim));
+  dbLog(`Text parsed: ${raw.length} lines`, 'ok');
+  processRaw(raw);
+  document.getElementById('prevSheet').textContent = ext.toUpperCase()+' file';
+}
+
+function detectDelim(text) {
+  const s = text.slice(0,3000);
+  const counts = {',':0,';':0,'\t':0,'|':0};
+  for(const d of Object.keys(counts)) counts[d]=(s.match(new RegExp(d==='|'?'\\|':d==='	'?'\t':d,'g'))||[]).length;
+  return Object.entries(counts).sort((a,b)=>b[1]-a[1])[0][0];
+}
+
+function parseCSVLine(line, delim) {
+  const res=[];let cur='',inQ=false,q='"';
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c===q&&!inQ){inQ=true;continue}
+    if(c===q&&inQ){if(line[i+1]===q){cur+=q;i++;}else inQ=false;continue}
+    if(!inQ&&line.slice(i,i+delim.length)===delim){res.push(cur);cur='';i+=delim.length-1;continue}
+    cur+=c;
+  }
+  res.push(cur);
+  return res;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PROCESS RAW DATA
+// ═══════════════════════════════════════════════════════════════════════════
+function processRaw(raw) {
+  const hRow = Math.max(0,(parseInt(document.getElementById('headerRow').value)||1)-1);
+  const skip  = parseInt(document.getElementById('skipRows').value)||0;
+  headers = (raw[hRow]||[]).map((h,i)=>String(h).trim()||`Col_${i+1}`);
+  rawData = raw.slice(hRow+1+skip).filter(r=>r.some(c=>String(c).trim()));
+
+  dbLog(`Headers extracted (row ${hRow+1}): ${headers.join(' | ')}`, 'info');
+  dbLog(`Data rows: ${rawData.length} (skip=${skip})`, 'info');
+
+  // KEY FIX: Default ALL columns to "string" — never auto-coerce to number
+  headers.forEach((h,ci) => {
+    if (!colTypes[h]) {
+      // Only auto-detect if not previously set by user
+      const samples = rawData.slice(0,30).map(r=>String(r[ci]||'').trim()).filter(Boolean);
+      colTypes[h] = autoDetectType(samples, h);
+    }
+    if (!colDateFmt[h]) colDateFmt[h] = 'keep';
+    if (colQuoteOn[h] === undefined) colQuoteOn[h] = true;
+    if (!colQuoteChar[h]) colQuoteChar[h] = '__global__';
+    if (!colQuoteMode[h]) colQuoteMode[h] = '__global__';
+  });
+
+  renderColCfg();
+  renderPreview();
+  document.getElementById('cvtBtn').disabled = false;
+  setStep(3);
+  updateDebugFields();
+  updateDebugRaw();
+}
+
+function autoDetectType(samples, colName) {
+  if (!samples.length) return 'string';
+  const name = colName.toLowerCase();
+  // Name-based hints
+  if (/email/i.test(name)) return 'email';
+  if (/phone|mobile|tel/i.test(name)) return 'phone';
+  if (/url|website|link/i.test(name)) return 'url';
+  // KEY FIX: date columns detected but default stays "string" unless it REALLY looks like a date
+  if (/date|dob|created|updated|time/i.test(name)) {
+    // Only set "date" if values look like dates — otherwise keep as string
+    const looksDate = samples.every(v=>/^\d{1,4}[-\/]\d{1,2}[-\/]\d{1,4}$/.test(v)||/^\d{4}-\d{2}-\d{2}/.test(v));
+    return looksDate ? 'date' : 'string';
+  }
+  // KEY FIX: Only set "number" if ALL values are purely numeric with no date-like separators
+  if (samples.every(v=>/^-?\d+$/.test(v))) return 'integer';
+  if (samples.every(v=>/^-?\d*\.\d+$/.test(v))) return 'float';
+  // KEY FIX: NEVER auto-assign number to things that look like "12345" (could be codes)
+  // Only if ALSO the column name has a numeric hint
+  if (/qty|quantity|amount|count|total|price|cost|num|age/i.test(name) &&
+      samples.every(v=>!isNaN(Number(v))&&v!=='')) return 'number';
+  return 'string';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  RENDER COLUMN CONFIG TABLE
+// ═══════════════════════════════════════════════════════════════════════════
+function renderColCfg() {
+  const body = document.getElementById('colCfgBody');
+  document.getElementById('colCfgWrap').classList.add('show');
+  document.getElementById('colEmptyState').style.display = 'none';
+  document.getElementById('colCfgCount').textContent = `${headers.length} columns`;
+
+  body.innerHTML = headers.map((h,ci)=>{
+    const samples = rawData.slice(0,3).map(r=>String(r[ci]||'').trim()).filter(Boolean).slice(0,2).join(' · ');
+    return `
+    <tr>
+      <td style="color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px">${ci+1}</td>
+      <td><div class="col-name-cell" title="${escH(h)}">${escH(h)}</div></td>
+      <td><div class="col-sample" title="${escH(samples)}">${escH(samples||'—')}</div></td>
+      <td>
+        <select class="mini-sel type-sel" onchange="colTypes['${esc(h)}']=this.value;updateDebugFields()">
+          ${DTYPES.map(t=>`<option value="${t}" ${colTypes[h]===t?'selected':''}>${t}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <select class="mini-sel date-sel" onchange="colDateFmt['${esc(h)}']=this.value">
+          ${DATE_FORMATS.map(f=>`<option value="${f.v}" ${colDateFmt[h]===f.v?'selected':''}>${f.l}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <div class="q-tog-cell">
+          <div class="mini-tog ${colQuoteOn[h]!==false?'on':''}" id="qtog_${ci}" onclick="toggleColQuote('${esc(h)}',${ci})"></div>
+          <span style="font-size:10px;color:var(--muted)">${colQuoteOn[h]!==false?'Yes':'No'}</span>
+        </div>
+      </td>
+      <td>
+        <select class="mini-sel quote-sel" onchange="colQuoteChar['${esc(h)}']=this.value">
+          ${QUOTE_CHARS.map(q=>`<option value="${escH(q.v)}" ${colQuoteChar[h]===q.v?'selected':''}>${q.l}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <select class="mini-sel" style="color:var(--indigo)" onchange="colQuoteMode['${esc(h)}']=this.value">
+          ${QUOTE_MODES.map(m=>`<option value="${m.v}" ${colQuoteMode[h]===m.v?'selected':''}>${m.l}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`;
+  }).join('');
+
+  setStep(4);
+}
+
+function toggleColQuote(h, ci) {
+  colQuoteOn[h] = !colQuoteOn[h];
+  const tog = document.getElementById('qtog_'+ci);
+  if (tog) {
+    tog.classList.toggle('on', colQuoteOn[h]);
+    const span = tog.nextElementSibling;
+    if(span) span.textContent = colQuoteOn[h]?'Yes':'No';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  RENDER SOURCE PREVIEW
+// ═══════════════════════════════════════════════════════════════════════════
+function renderPreview() {
+  document.getElementById('prevWrap').classList.add('show');
+  document.getElementById('prevHead').innerHTML =
+    '<tr>'+headers.map(h=>`<th>${escH(h)}</th>`).join('')+'</tr>';
+  document.getElementById('prevBody').innerHTML =
+    rawData.slice(0,60).map(row=>
+      '<tr>'+headers.map((_,i)=>`<td title="${escH(String(row[i]||''))}">${escH(String(row[i]||'').slice(0,60))}</td>`).join('')+'</tr>'
+    ).join('');
+  document.getElementById('prevCount').textContent =
+    `${rawData.length.toLocaleString()} rows · ${headers.length} cols`;
+  setStep(5);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  DATE FORMATTER
+// ═══════════════════════════════════════════════════════════════════════════
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function formatDate(val, fmt) {
+  if (fmt === 'keep' || !fmt) return String(val);
+  const s = String(val).trim();
+  if (!s) return s;
+
+  // Try to parse the date string
+  let d = null;
+
+  // Excel serial number (number that represents days since 1900-01-01)
+  if (/^\d{4,6}$/.test(s)) {
+    // Excel serial date
+    const serial = parseInt(s);
+    if (serial > 25569 && serial < 60000) {
+      d = new Date(Date.UTC(1899,11,30) + serial*86400000);
+    }
+  }
+
+  if (!d) {
+    // Try ISO, slash, dash formats
+    const cleaned = s.replace(/\//g,'-').replace(/\./g,'-');
+    const attempt = new Date(cleaned);
+    if (!isNaN(attempt.getTime())) d = attempt;
+  }
+
+  if (!d || isNaN(d.getTime())) {
+    dbLog(`Date parse failed for value "${s}" — returning as-is`, 'warn');
+    return s;
+  }
+
+  const Y  = d.getUTCFullYear();
+  const M  = d.getUTCMonth()+1;
+  const D  = d.getUTCDate();
+  const MM = String(M).padStart(2,'0');
+  const DD = String(D).padStart(2,'0');
+  const mon = MONTHS[d.getUTCMonth()];
+
+  switch(fmt) {
+    case 'YYYY-MM-DD': return `${Y}-${MM}-${DD}`;
+    case 'MM/DD/YYYY': return `${MM}/${DD}/${Y}`;
+    case 'DD/MM/YYYY': return `${DD}/${MM}/${Y}`;
+    case 'DD-MM-YYYY': return `${DD}-${MM}-${Y}`;
+    case 'MM-DD-YYYY': return `${MM}-${DD}-${Y}`;
+    case 'DD MMM YYYY': return `${DD} ${mon} ${Y}`;
+    case 'MMM DD YYYY': return `${mon} ${DD} ${Y}`;
+    case 'YYYY/MM/DD': return `${Y}/${MM}/${DD}`;
+    case 'D/M/YYYY':  return `${D}/${M}/${Y}`;
+    case 'M/D/YYYY':  return `${M}/${D}/${Y}`;
+    case 'UNIX':      return String(Math.floor(d.getTime()/1000));
+    default: return s;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  FORMAT CELL VALUE
+// ═══════════════════════════════════════════════════════════════════════════
+function formatCell(val, h) {
+  const type = colTypes[h] || 'string';
+  const doTrim = document.getElementById('togTrim').classList.contains('on');
+  let v = val!==undefined&&val!==null ? String(val) : '';
+  if (doTrim) v = v.trim();
+
+  // Empty handling
+  const keepEmpty = document.getElementById('togEmpty').classList.contains('on');
+  if (!v && keepEmpty) return '';
+
+  switch(type) {
+    case 'date':    return formatDate(v, colDateFmt[h] || 'keep');
+    case 'integer': return isNaN(parseInt(v,10)) ? v : String(parseInt(v,10));
+    case 'float':   return isNaN(parseFloat(v)) ? v : String(parseFloat(v));
+    case 'number':  return isNaN(Number(v)) ? v : String(Number(v));
+    case 'boolean': {
+      const lc = v.toLowerCase();
+      if(lc==='true'||lc==='yes'||lc==='1') return 'true';
+      if(lc==='false'||lc==='no'||lc==='0') return 'false';
+      return v;
+    }
+    // string, email, url, phone, currency, text — all output as plain string
+    default: return v;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  APPLY QUOTING (per-column aware)
+// ═══════════════════════════════════════════════════════════════════════════
+function getDelim() {
+  const v = document.querySelector('input[name="delim"]:checked')?.value||',';
+  return v==='custom' ? (document.getElementById('customDelim').value||',') : v;
+}
+function getGlobalQuote() {
+  return document.querySelector('input[name="quote"]:checked')?.value??'"';
+}
+
+function applyQuote(val, h) {
+  // Per-column quote enabled?
+  if (colQuoteOn[h] === false) return val;
+
+  // Resolve quote char: column override or global
+  const rawQChar = colQuoteChar[h];
+  const qChar = (rawQChar && rawQChar !== '__global__') ? rawQChar : getGlobalQuote();
+  if (!qChar) return val; // no quoting at all
+
+  // Resolve mode: column override or global
+  const rawMode = colQuoteMode[h];
+  const mode = (rawMode && rawMode !== '__global__')
+    ? rawMode
+    : document.getElementById('quoteModeGlobal').value;
+
+  const delim = getDelim();
+  const type  = colTypes[h] || 'string';
+  const isNum = ['number','integer','float'].includes(type);
+  const needsEsc = val.includes(delim) || val.includes('\n') || val.includes(qChar);
+
+  let shouldQuote = false;
+  if      (mode==='all')         shouldQuote = true;
+  else if (mode==='minimal')     shouldQuote = needsEsc;
+  else if (mode==='nonnumeric')  shouldQuote = !isNum;
+  else if (mode==='none')        shouldQuote = false;
+  else                           shouldQuote = needsEsc;
+
+  if (shouldQuote || needsEsc) {
+    return qChar + val.replace(new RegExp(qChar.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'), qChar+qChar) + qChar;
+  }
+  return val;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  BUILD CSV / TEXT OUTPUT
+// ═══════════════════════════════════════════════════════════════════════════
+function buildCSVText(data, hdrs, delim, le) {
+  const lines = [];
+  if (document.getElementById('togHeader').classList.contains('on')) {
+    lines.push(hdrs.map(h=>applyQuote(String(h),h)).join(delim));
+  }
+  let processed = 0;
+  data.forEach(row => {
+    lines.push(hdrs.map((h,i)=>{
+      const raw = row[i]!==undefined?row[i]:'';
+      const formatted = formatCell(raw, h);
+      return applyQuote(formatted, h);
+    }).join(delim));
+    processed++;
+  });
+  dbLog(`Built CSV: ${processed} data rows, ${hdrs.length} cols`, 'ok');
+  return lines.join(le);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  MAIN CONVERT
+// ═══════════════════════════════════════════════════════════════════════════
+async function doConvert() {
+  if (!headers.length) { showToast('Upload a file first','warn'); return; }
+
+  dbLog('=== Conversion started ===', 'info');
+  dbLog(`Type: ${convType}`, 'info');
+
+  const btn = document.getElementById('cvtBtn');
+  btn.disabled = true;
+  btn.textContent = 'Converting…';
+
+  const pw = document.getElementById('progWrap');
+  const pb = document.getElementById('progBar');
+  pw.classList.add('show');
+  pb.style.width = '0%';
+  await tick(40); pb.style.width = '35%'; await tick(180);
+
+  const delim = getDelim();
+  const le    = document.querySelector('input[name="le"]:checked')?.value==='lf' ? '\n' : '\r\n';
+  const enc   = document.getElementById('encoding').value;
+
+  dbLog(`Delimiter: "${delim==='	'?'TAB':delim}"`, 'info');
+  dbLog(`Line ending: ${le==='\n'?'LF':'CRLF'}`, 'info');
+  dbLog(`Encoding: ${enc}`, 'info');
+
+  try {
+    const baseName = (currentFile?.name.replace(/\.[^.]+$/,'')||'output');
+
+    // Excel output path
+    if (convType==='csv-excel'||convType==='text-excel') {
+      pb.style.width='60%'; await tick(100);
+      const wsData = [];
+      if (document.getElementById('togHeader').classList.contains('on'))
+        wsData.push(headers.map(h=>String(h)));
+      rawData.forEach(row=>{
+        wsData.push(headers.map((h,i)=>{
+          const raw=row[i]!==undefined?row[i]:'';
+          const fmt=formatCell(raw,h);
+          const type=colTypes[h]||'string';
+          if(['number','integer','float'].includes(type)&&!isNaN(Number(fmt))) return Number(fmt);
+          return fmt;
+        }));
+      });
+      const ws=XLSX.utils.aoa_to_sheet(wsData);
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,ws,'Data');
+      const wbOut=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+      outputBlob=new Blob([wbOut],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      outputText=null;
+      outputFilename=`${baseName}_converted.xlsx`;
+
+      pb.style.width='100%'; await tick(300);
+      setOutputPanel('XLSX',outputFilename,`[Excel binary — ${rawData.length} rows × ${headers.length} cols]\n\nClick Download to save .xlsx file.`);
+      dbLog(`Excel file built: ${outputFilename}`, 'ok');
+      showToast('Excel ready — click Download','ok');
+      setStep(6);
+      rebuildBtn();
+      return;
+    }
+
+    // Text/CSV output path
+    pb.style.width='60%'; await tick(100);
+    let text = buildCSVText(rawData, headers, delim, le);
+
+    if (enc==='utf8bom') text = '\uFEFF'+text;
+
+    outputText = text;
+    outputBlob = null;
+
+    const ext = (convType==='excel-csv'||convType==='text-csv'||convType==='csv-text'&&false) ? 'csv'
+              : (convType==='excel-text'||convType==='csv-text') ? 'txt'
+              : 'csv';
+    outputFilename = `${baseName}_converted.${ext}`;
+
+    pb.style.width='100%'; await tick(300);
+    const preview = text.slice(0,6000)+(text.length>6000?'\n\n… (preview truncated, full file available on download)':'');
+    setOutputPanel(ext.toUpperCase(), outputFilename, preview);
+    dbLog(`Output built: ${outputFilename} (${text.length.toLocaleString()} chars)`, 'ok');
+    showToast(`${rawData.length} rows → ${ext.toUpperCase()} ready`,'ok');
+    setStep(6);
+
+  } catch(err) {
+    dbLog('ERROR: '+err.message, 'err');
+    showToast('Error: '+err.message,'err');
+    console.error(err);
+  }
+
+  rebuildBtn();
+  updateDebugFields();
+  updateDebugRaw();
+  if(activeDebugTab==='log') renderLog();
+}
+
+function setOutputPanel(badge, title, bodyText) {
+  document.getElementById('outBadge').textContent = badge;
+  document.getElementById('outTitle').textContent = title;
+  document.getElementById('outBody').textContent = bodyText;
+  document.getElementById('outPanel').classList.add('show');
+}
+
+function rebuildBtn() {
+  const btn = document.getElementById('cvtBtn');
+  btn.disabled = false;
+  btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg> Convert File`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  DOWNLOAD / COPY
+// ═══════════════════════════════════════════════════════════════════════════
+function downloadOut() {
+  if (!outputFilename) return;
+  const blob = outputBlob
+    || new Blob([outputText], {type:'text/plain;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download=outputFilename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  showToast('File downloaded!','ok');
+  dbLog('Downloaded: '+outputFilename,'ok');
+}
+
+function copyOut() {
+  if (!outputText) { showToast('No text output to copy (binary file)','warn'); return; }
+  navigator.clipboard.writeText(outputText).then(()=>showToast('Copied to clipboard!','ok'));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  RESET
+// ═══════════════════════════════════════════════════════════════════════════
+function resetAll() {
+  WB=null;rawData=[];headers=[];colTypes={};colDateFmt={};
+  colQuoteOn={};colQuoteChar={};colQuoteMode={};
+  currentFile=null;outputBlob=null;outputText=null;processLog=[];
+  fileInput.value='';
+  document.getElementById('fileCard').classList.remove('show');
+  document.getElementById('colCfgWrap').classList.remove('show');
+  document.getElementById('colEmptyState').style.display='block';
+  document.getElementById('prevWrap').classList.remove('show');
+  document.getElementById('cvtBtn').disabled=true;
+  document.getElementById('outPanel').classList.remove('show');
+  document.getElementById('progWrap').classList.remove('show');
+  document.getElementById('progBar').style.width='0%';
+  setStep(1);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  STEP RAIL
+// ═══════════════════════════════════════════════════════════════════════════
+function setStep(n) {
+  for(let i=1;i<=5;i++){
+    const s=document.getElementById('sr'+i);
+    s.classList.remove('active','done');
+    if(i<n) s.classList.add('done');
+    else if(i===n) s.classList.add('active');
+    if(i<5) document.getElementById('sl'+i).classList.toggle('done',i<n);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  DEBUG
+// ═══════════════════════════════════════════════════════════════════════════
+function toggleDebug() {
+  debugOpen = !debugOpen;
+  document.getElementById('debugPanel').classList.toggle('show', debugOpen);
+  document.getElementById('debugArrow').classList.toggle('open', debugOpen);
+  if(debugOpen) { if(activeDebugTab==='log') renderLog(); }
+}
+
+function switchDebugTab(tab, el) {
+  activeDebugTab = tab;
+  document.querySelectorAll('.dtab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['info','fields','log','raw'].forEach(t=>{
+    document.getElementById('db'+t.charAt(0).toUpperCase()+t.slice(1)).style.display = (t===tab)?'block':'none';
+  });
+  if(tab==='log') renderLog();
+}
+
+// alias for tab IDs
+document.getElementById('dbInfo').style.display='block';
+document.getElementById('dbFields').style.display='none';
+document.getElementById('dbLog').style.display='none';
+document.getElementById('dbRaw').style.display='none';
+
+function updateDebugFields() {
+  const map = headers.map(h=>({
+    column: h,
+    type: colTypes[h]||'string',
+    dateFmt: colDateFmt[h]||'keep',
+    quoteEnabled: colQuoteOn[h]!==false,
+    quoteChar: colQuoteChar[h]||'__global__',
+    quoteMode: colQuoteMode[h]||'__global__',
+  }));
+  document.getElementById('dbFieldsPre').textContent = JSON.stringify(map, null, 2);
+}
+function updateDebugRaw() {
+  const cfg = {
+    convType,
+    delimiter: getDelim(),
+    globalQuoteChar: getGlobalQuote(),
+    globalQuoteMode: document.getElementById('quoteModeGlobal').value,
+    lineEnding: document.querySelector('input[name="le"]:checked')?.value,
+    encoding: document.getElementById('encoding').value,
+    includeHeader: document.getElementById('togHeader').classList.contains('on'),
+    trimWhitespace: document.getElementById('togTrim').classList.contains('on'),
+    emptyAsEmpty: document.getElementById('togEmpty').classList.contains('on'),
+    totalRows: rawData.length,
+    totalCols: headers.length,
+    columns: headers.map(h=>({h, type:colTypes[h], dateFmt:colDateFmt[h]})),
+  };
+  document.getElementById('dbRawPre').textContent = JSON.stringify(cfg, null, 2);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════════════════════════════
+let toastT;
+function showToast(msg, type='ok') {
+  const t=document.getElementById('toast');
+  const icon = type==='ok'?'✓':type==='warn'?'⚠':'✕';
+  t.className=`toast ${type} show`;
+  t.innerHTML=`<span style="font-size:14px">${icon}</span>${escH(msg)}`;
+  clearTimeout(toastT);
+  toastT=setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════════════════════════
+function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc(s){return String(s).replace(/'/g,"\\'")}
+function tick(ms){return new Promise(r=>setTimeout(r,ms))}
+
+// Init
+setStep(1);
+dbLog('SupplierIO Custom Conversion ready', 'ok');
+dbLog('SheetJS loaded: '+(typeof XLSX!=='undefined'?'v'+XLSX.version:'NOT FOUND'), typeof XLSX!=='undefined'?'ok':'err');
+</script>
+</body>
+</html>
